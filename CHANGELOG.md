@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-02
+
 ### Fixed
 
 - `keep-github-workflows-active --traceback` and `keep-github-workflows-active --no-traceback`
