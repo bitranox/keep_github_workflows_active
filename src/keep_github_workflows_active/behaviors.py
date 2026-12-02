@@ -11,8 +11,8 @@ Contents
 * :func:`emit_greeting` - writes the canonical greeting (``hello``).
 * :func:`raise_intentional_failure` - raises ``RuntimeError`` (``fail``) to
   exercise exit codes and traceback output.
-* :func:`noop_main` - does nothing; the CLI runs it when only
-  ``--traceback`` / ``--no-traceback`` is given without a subcommand.
+* :func:`noop_main` - does nothing; a placeholder ``main`` the package root
+  re-exports (the CLI never calls it).
 
 System Role
 -----------
@@ -112,12 +112,11 @@ def raise_intentional_failure() -> None:
 
 
 def noop_main() -> None:
-    """Do nothing; the default action of the CLI root command.
+    """Do nothing; a placeholder ``main`` for callers that expect one.
 
     Why
-        The CLI runs this when it is called with only ``--traceback`` or
-        ``--no-traceback`` and no subcommand (see ``cli.cli_main``), so that
-        invocation succeeds without side effects.
+        The package root re-exports it as part of its public surface. The CLI
+        never calls it: without a subcommand it prints its help.
 
     What
         Performs no work and returns immediately.

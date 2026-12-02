@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `keep-github-workflows-active --traceback` and `keep-github-workflows-active --no-traceback`
+  without a subcommand print the help and exit `0`, like a bare call. They used to run an empty
+  placeholder that printed nothing. The unused `cli.cli_main` helper is removed;
+  `noop_main` stays in the package root.
+
 ## [3.0.0] - 2026-11-27
 
 ### Changed

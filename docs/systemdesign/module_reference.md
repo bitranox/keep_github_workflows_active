@@ -153,8 +153,8 @@ Details and the pattern: [SECURITY.md](SECURITY.md).
 ## cli.py
 
 Root group `cli` (rich-click) with `--version`, `--traceback/--no-traceback` and `-h/--help`.
-Without a subcommand it prints the help; with only `--traceback`/`--no-traceback` it runs
-`cli_main()` (which calls `behaviors.noop_main`).
+Without a subcommand it prints the help and exits 0, with or without `--traceback`/`--no-traceback`;
+when both flags are given, the last one wins.
 
 | Command                    | Function                       | Options                                                            | Calls                                                  |
 |----------------------------|--------------------------------|--------------------------------------------------------------------|--------------------------------------------------------|

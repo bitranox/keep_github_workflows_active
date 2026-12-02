@@ -7,12 +7,14 @@ from typing import TYPE_CHECKING, Any
 
 import lib_cli_exit_tools
 import pytest
+import rich_click as click
 
 from keep_github_workflows_active import __init__conf__
 from keep_github_workflows_active import cli as cli_mod
+from keep_github_workflows_active.typed_click import option
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterator, Sequence
 
     from click.testing import CliRunner, Result
 
@@ -151,36 +153,21 @@ def test_when_main_is_called_it_delegates_to_run_cli(monkeypatch: pytest.MonkeyP
 
 @pytest.mark.os_agnostic
 def test_when_cli_runs_without_arguments_help_is_printed(
-    monkeypatch: pytest.MonkeyPatch,
     cli_runner: CliRunner,
 ) -> None:
-    calls: list[str] = []
-
-    def remember() -> None:
-        calls.append("called")
-
-    monkeypatch.setattr(cli_mod, "noop_main", remember)
-
     result = cli_runner.invoke(cli_mod.cli, [])
 
     assert result.exit_code == 0
     assert "Usage:" in result.output
-    assert calls == []
 
 
 @pytest.mark.os_agnostic
-def test_when_main_receives_no_arguments_cli_main_is_exercised(
+def test_when_main_receives_no_arguments_help_is_printed(
     monkeypatch: pytest.MonkeyPatch,
     cli_runner: CliRunner,
     isolated_traceback_config: None,
 ) -> None:
-    calls: list[str] = []
     outputs: list[str] = []
-
-    def remember() -> None:
-        calls.append("called")
-
-    monkeypatch.setattr(cli_mod, "noop_main", remember)
 
     def fake_run_cli(
         command: Any,
@@ -202,27 +189,80 @@ def test_when_main_receives_no_arguments_cli_main_is_exercised(
     exit_code = cli_mod.main([])
 
     assert exit_code == 0
-    assert calls == []
     assert outputs and "Usage:" in outputs[0]
 
 
 @pytest.mark.os_agnostic
-def test_when_traceback_is_requested_without_command_the_domain_runs(
-    monkeypatch: pytest.MonkeyPatch,
-    cli_runner: CliRunner,
+@pytest.mark.parametrize("flag", ["--traceback", "--no-traceback"])
+def test_when_only_a_traceback_flag_is_given_help_is_printed(
+    flag: str,
+    isolated_traceback_config: None,
+    preserve_traceback_state: None,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    calls: list[str] = []
+    exit_code = cli_mod.main([flag])
 
-    def remember() -> None:
-        calls.append("called")
+    assert exit_code == 0
+    assert "Usage:" in capsys.readouterr().out
 
-    monkeypatch.setattr(cli_mod, "noop_main", remember)
 
-    result = cli_runner.invoke(cli_mod.cli, ["--traceback"])
+_VALUE_COMMAND = "fail-with-label"
 
-    assert result.exit_code == 0
-    assert calls == ["called"]
-    assert "Usage:" not in result.output
+
+@pytest.fixture
+def value_option_command() -> Iterator[str]:
+    """Register a test-only command that takes a value option and always fails, then remove it."""
+
+    @click.command(_VALUE_COMMAND)
+    @option("--label", default="")
+    def fail_with_label(label: str) -> None:
+        raise RuntimeError(f"failed for label {label!r}")
+
+    cli_mod.cli.add_command(fail_with_label)
+    try:
+        yield _VALUE_COMMAND
+    finally:
+        cli_mod.cli.commands.pop(_VALUE_COMMAND, None)
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    ("flags", "shows_traceback"),
+    [(("--no-traceback", "--traceback"), True), (("--traceback", "--no-traceback"), False)],
+)
+def test_the_last_traceback_flag_decides_as_click_parses_it(
+    *,
+    flags: tuple[str, ...],
+    shows_traceback: bool,
+    isolated_traceback_config: None,
+    preserve_traceback_state: None,
+    capsys: pytest.CaptureFixture[str],
+    strip_ansi: Callable[[str], str],
+) -> None:
+    exit_code = cli_mod.main([*flags, "fail"])
+
+    plain_err = strip_ansi(capsys.readouterr().err)
+
+    assert exit_code != 0
+    assert "RuntimeError: I should fail" in plain_err
+    assert ("Traceback (most recent call last)" in plain_err) is shows_traceback
+
+
+@pytest.mark.os_agnostic
+def test_a_no_traceback_token_taken_as_an_option_value_leaves_the_traceback_on(
+    value_option_command: str,
+    isolated_traceback_config: None,
+    preserve_traceback_state: None,
+    capsys: pytest.CaptureFixture[str],
+    strip_ansi: Callable[[str], str],
+) -> None:
+    exit_code = cli_mod.main(["--traceback", value_option_command, "--label", "--no-traceback"])
+
+    plain_err = strip_ansi(capsys.readouterr().err)
+
+    assert exit_code != 0
+    assert "failed for label '--no-traceback'" in plain_err
+    assert "Traceback (most recent call last)" in plain_err
 
 
 @pytest.mark.os_agnostic

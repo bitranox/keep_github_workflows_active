@@ -22,15 +22,13 @@ Contents
   for preserving and reapplying the global traceback preference
   (:class:`TracebackState`).
 * :func:`cli` - root command group wiring the global options.
-* :func:`cli_main` - default action when only ``--traceback`` /
-  ``--no-traceback`` is given without a subcommand.
 * :func:`cli_enable_all_workflows`, :func:`cli_delete_old_workflow_runs` - the
   maintenance subcommands; :func:`_fallback_owner` / :func:`_fallback_token`
   fill a missing ``--owner`` / ``--token`` from the environment or ``.env``.
 * :func:`cli_info`, :func:`cli_hello`, :func:`cli_fail` - subcommands covering
   metadata printing, success path, and failure path.
-* :func:`_no_subcommand_requested`, :func:`_traceback_option_requested`,
-  :func:`_show_help` - decide between the help screen and :func:`cli_main`.
+* :func:`_no_subcommand_requested`, :func:`_show_help` - print the help screen
+  when no subcommand is given.
 * :func:`_record_traceback_choice`, :func:`_announce_traceback_choice` - persist
   traceback preferences across context and shared tooling.
 * :func:`_invoke_cli`, :func:`_current_traceback_mode`, :func:`_traceback_limit`,
@@ -56,11 +54,10 @@ from typing import TYPE_CHECKING, Final, NamedTuple
 
 import lib_cli_exit_tools
 import rich_click as click
-from click.core import ParameterSource
 
 from . import __init__conf__
 from . import keep_github_workflow_active as keep_active
-from .behaviors import emit_greeting, noop_main, raise_intentional_failure
+from .behaviors import emit_greeting, raise_intentional_failure
 from .typed_click import option, version_option
 
 if TYPE_CHECKING:
@@ -227,9 +224,8 @@ def _no_subcommand_requested(ctx: click.Context) -> bool:
     """Return ``True`` when the invocation did not name a subcommand.
 
     Why
-        Without a subcommand the CLI prints its help or, with an explicit
-        traceback flag, calls ``noop_main``; we need a readable predicate to
-        capture that branch.
+        Without a subcommand the CLI prints its help; we need a readable
+        predicate to capture that branch.
 
     Inputs
         ctx:
@@ -337,27 +333,6 @@ def _print_exception(exc: BaseException, *, tracebacks_enabled: bool, length_lim
     return lib_cli_exit_tools.get_system_exit_code(exc)
 
 
-def _traceback_option_requested(ctx: click.Context) -> bool:
-    """Return ``True`` when the user explicitly requested ``--traceback``.
-
-    Why
-        Determines whether a no-command invocation should run the default
-        behaviour or display the help screen.
-
-    Inputs
-        ctx:
-            Click context associated with the current invocation.
-
-    Outputs
-        bool:
-            ``True`` when the user provided ``--traceback`` or ``--no-traceback``;
-            ``False`` when the default value is in effect.
-    """
-
-    source = ctx.get_parameter_source("traceback")
-    return source not in (ParameterSource.DEFAULT, None)
-
-
 def _show_help(ctx: click.Context) -> None:
     """Render the command help to stdout."""
 
@@ -433,9 +408,8 @@ def cli(ctx: click.Context, *, traceback: bool) -> None:
     What
         Ensures a :class:`CliContextObject` context, stores the ``traceback`` flag, and mirrors
         the value into ``lib_cli_exit_tools.config`` so downstream helpers observe
-        the preference. Without a subcommand the command prints its help; when
-        ``--traceback`` or ``--no-traceback`` is given without a subcommand it
-        runs :func:`cli_main` instead.
+        the preference. Without a subcommand the command prints its help and
+        exits 0, with or without ``--traceback``/``--no-traceback``.
 
     Side Effects
         Mutates :mod:`lib_cli_exit_tools.config` to reflect the requested
@@ -456,28 +430,7 @@ def cli(ctx: click.Context, *, traceback: bool) -> None:
     _record_traceback_choice(ctx, enabled=traceback)
     _announce_traceback_choice(enabled=traceback)
     if _no_subcommand_requested(ctx):
-        if _traceback_option_requested(ctx):
-            cli_main()
-        else:
-            _show_help(ctx)
-
-
-def cli_main() -> None:
-    """Run the default action when no subcommand is given but a traceback flag is.
-
-    Why
-        ``--traceback`` or ``--no-traceback`` without a subcommand is a valid
-        invocation; it runs this no-op instead of printing the help.
-
-    Side Effects
-        Delegates to :func:`noop_main`.
-
-    Examples
-    --------
-    >>> cli_main()
-    """
-
-    noop_main()
+        _show_help(ctx)
 
 
 @cli.command("info", context_settings=CLICK_CONTEXT_SETTINGS)
